@@ -60,3 +60,43 @@ li.done .task-text { text-decoration: line-through; color: #7c869c; }
 .day-min { font-size: 11px; color: #a5b8ff; }
 .week-total { text-align: center; margin-top: 12px; font-weight: 600; }
 footer { text-align: center; color: #5c657c; font-size: 12px; margin-top: 20px; }
+footer a { color: #a5b8ff; }
+.carry-msg { margin-top: 10px; color: #ffd43b; font-size: 13px; font-weight: 600; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.row.between { justify-content: space-between; }
+.row input[type="text"], #itemTitle { flex: 1; min-width: 160px; }
+#itemForm { display: grid; gap: 10px; }
+#itemForm .row { margin-top: 0; }
+#itemTitle { width: 100%; }
+.primary { width: 100%; padding: 12px; font-size: 15px; }
+.sub { font-size: 12px; color: #7c869c; font-weight: 500; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { background: #242d47; color: #c9d4f2; border: 1px solid #2a3350; }
+.chip.active { background: #3b5bdb; color: #fff; }
+.item-list { list-style: none; }
+.item-list li {
+  display: flex; align-items: center; gap: 10px; padding: 11px 4px;
+  border-bottom: 1px solid #242d47; flex-wrap: wrap;
+}
+.item-list li:last-child { border-bottom: 0; }
+.cat-badge {
+  font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px;
+  background: #2a3350; white-space: nowrap;
+}
+.item-main { flex: 1; min-width: 140px; }
+.item-meta { font-size: 12px; color: #7c869c; margin-top: 2px; }
+.sync-badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: #242d47; color: #9aa4b2; white-space: nowrap; }
+.sync-badge.synced { color: #69db7c; }
+.sync-badge.error { color: #ff8787; }
+.small-btn { background: #242d47; padding: 6px 10px; font-size: 12px; }
+.check-row { display: flex; gap: 8px; align-items: center; margin: 12px 0; font-size: 14px; }
+.field { display: grid; gap: 6px; font-size: 14px; margin-bottom: 12px; }
+#calendarMapping { display: grid; gap: 8px; margin-top: 12px; }
+.mapping-row { display: flex; gap: 8px; align-items: center; }
+.mapping-row span { min-width: 72px; font-weight: 600; font-size: 14px; }
+.mapping-row select { flex: 1; }
+.file-btn {
+  background: #3b5bdb; color: #fff; border-radius: 10px; padding: 9px 16px;
+  font-size: 14px; cursor: pointer; font-weight: 600;
+}
+.card .hint { text-align: left; }

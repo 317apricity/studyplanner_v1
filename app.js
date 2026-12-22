@@ -315,12 +315,17 @@ async function copyToMine(source) {
 function renderAdmin() {
   const userFilter = $("adminUserFilter");
   const selected = userFilter.value || "all";
-  userFilter.innerHTML =
-    `<option value="all">모든 사용자</option>` +
-    allProfiles
-      .filter((p) => p.id !== currentUser.id)
-      .map((p) => `<option value="${p.id}">${p.display_name || p.email}</option>`)
-      .join("");
+  userFilter.innerHTML = "";
+  const allOption = document.createElement("option");
+  allOption.value = "all";
+  allOption.textContent = "모든 사용자";
+  userFilter.appendChild(allOption);
+  for (const p of allProfiles.filter((p) => p.id !== currentUser.id)) {
+    const option = document.createElement("option");
+    option.value = p.id;
+    option.textContent = p.display_name || p.email;
+    userFilter.appendChild(option);
+  }
   userFilter.value = [...userFilter.options].some((o) => o.value === selected)
     ? selected
     : "all";
@@ -602,9 +607,16 @@ function renderCalendarMapping() {
     name.textContent = cat.name;
     name.style.color = cat.color;
     const select = document.createElement("select");
-    select.innerHTML = `<option value="">기본 캘린더</option>` +
-      deviceCalendars.map((c) =>
-        `<option value="${c.id}">${c.displayName} (${c.accountName})</option>`).join("");
+    const defaultOption = document.createElement("option");
+    defaultOption.value = "";
+    defaultOption.textContent = "기본 캘린더";
+    select.appendChild(defaultOption);
+    for (const c of deviceCalendars) {
+      const option = document.createElement("option");
+      option.value = c.id;
+      option.textContent = `${c.displayName} (${c.accountName})`;
+      select.appendChild(option);
+    }
     select.value = db.settings.calendarByCategory[cat.name] ?? "";
     select.onchange = () => {
       if (select.value) db.settings.calendarByCategory[cat.name] = Number(select.value);

@@ -1,0 +1,62 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+  background: #0f1420; color: #e8ecf4; min-height: 100vh; padding: 24px 16px;
+}
+header { max-width: 720px; margin: 0 auto 20px; text-align: center; }
+h1 { font-size: 28px; margin-bottom: 12px; }
+.date-nav { display: flex; gap: 8px; justify-content: center; align-items: center; }
+.date-nav span { font-size: 17px; font-weight: 600; min-width: 170px; }
+main { max-width: 720px; margin: 0 auto; display: grid; gap: 16px; }
+.card { background: #1a2132; border: 1px solid #2a3350; border-radius: 16px; padding: 20px; }
+.card h2 { font-size: 18px; margin-bottom: 14px; }
+button {
+  background: #3b5bdb; color: #fff; border: 0; border-radius: 10px;
+  padding: 9px 16px; font-size: 14px; cursor: pointer; font-weight: 600;
+}
+button:hover { background: #4c6ef5; }
+input, select {
+  background: #121828; color: #e8ecf4; border: 1px solid #2a3350;
+  border-radius: 10px; padding: 9px 12px; font-size: 14px;
+}
+input:focus, select:focus { outline: 2px solid #3b5bdb; }
+.dday-row, #taskForm { display: flex; gap: 8px; flex-wrap: wrap; }
+.dday-row input[type="text"], #taskInput { flex: 1; min-width: 160px; }
+#taskMinutes { width: 90px; }
+.dday-result { margin-top: 12px; font-size: 22px; font-weight: 700; color: #ffd43b; }
+.progress-wrap { display: flex; align-items: center; gap: 10px; margin: 16px 0 8px; }
+.progress-bar { flex: 1; height: 10px; background: #121828; border-radius: 99px; overflow: hidden; }
+#progressFill { height: 100%; width: 0; background: #51cf66; transition: width .3s; }
+#taskList { list-style: none; }
+#taskList li {
+  display: flex; align-items: center; gap: 10px; padding: 11px 4px;
+  border-bottom: 1px solid #242d47;
+}
+#taskList li:last-child { border-bottom: 0; }
+.subject {
+  font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px;
+  background: #2a3350; color: #a5b8ff; white-space: nowrap;
+}
+.task-text { flex: 1; }
+li.done .task-text { text-decoration: line-through; color: #7c869c; }
+.task-min { font-size: 12px; color: #7c869c; white-space: nowrap; }
+.del { background: transparent; color: #ff8787; padding: 4px 8px; }
+.del:hover { background: #2a2030; }
+.empty { color: #7c869c; text-align: center; padding: 14px 0 4px; }
+.timer-modes { display: flex; gap: 8px; justify-content: center; }
+.mode { background: #242d47; }
+.mode.active { background: #3b5bdb; }
+#timerDisplay {
+  font-size: 64px; font-weight: 800; text-align: center; margin: 14px 0;
+  font-variant-numeric: tabular-nums; letter-spacing: 2px;
+}
+.timer-btns { display: flex; gap: 8px; justify-content: center; }
+.hint { text-align: center; color: #7c869c; font-size: 13px; margin-top: 12px; }
+#weekChart { display: flex; align-items: flex-end; gap: 10px; height: 140px; padding-top: 8px; }
+.day-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+.day-bar { width: 100%; max-width: 44px; background: #3b5bdb; border-radius: 8px 8px 0 0; min-height: 3px; }
+.day-col.today .day-bar { background: #ffd43b; }
+.day-label { font-size: 12px; color: #7c869c; }
+.day-min { font-size: 11px; color: #a5b8ff; }
+.week-total { text-align: center; margin-top: 12px; font-weight: 600; }
+footer { text-align: center; color: #5c657c; font-size: 12px; margin-top: 20px; }

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>스터디 플래너</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>📚 스터디 플래너</h1>
+  <div class="date-nav">
+    <button id="prevDay" aria-label="이전 날">‹</button>
+    <span id="dateLabel"></span>
+    <button id="nextDay" aria-label="다음 날">›</button>
+    <button id="todayBtn">오늘</button>
+  </div>
+</header>
+
+<main>
+  <section class="card" id="ddayCard">
+    <h2>🎯 D-day</h2>
+    <div class="dday-row">
+      <input type="text" id="ddayName" placeholder="목표 이름 (예: 수능)">
+      <input type="date" id="ddayDate">
+      <button id="ddaySave">저장</button>
+    </div>
+    <p id="ddayResult" class="dday-result"></p>
+  </section>
+
+  <section class="card">
+    <h2>✅ 오늘 할 일</h2>
+    <form id="taskForm">
+      <select id="taskSubject">
+        <option>국어</option><option>수학</option><option>영어</option>
+        <option>탐구</option><option>한국사</option><option>기타</option>
+      </select>
+      <input type="text" id="taskInput" placeholder="할 일을 입력하세요" required>
+      <input type="number" id="taskMinutes" placeholder="목표(분)" min="5" step="5">
+      <button type="submit">추가</button>
+    </form>
+    <div class="progress-wrap">
+      <div class="progress-bar"><div id="progressFill"></div></div>
+      <span id="progressText">0%</span>
+    </div>
+    <ul id="taskList"></ul>
+    <p id="emptyMsg" class="empty">아직 할 일이 없어요. 하나 추가해볼까요?</p>
+  </section>
+
+  <section class="card">
+    <h2>⏱️ 집중 타이머</h2>
+    <div class="timer-modes">
+      <button data-min="25" class="mode active">25분</button>
+      <button data-min="50" class="mode">50분</button>
+      <button data-min="90" class="mode">90분</button>
+    </div>
+    <div id="timerDisplay">25:00</div>
+    <div class="timer-btns">
+      <button id="timerStart">시작</button>
+      <button id="timerPause">일시정지</button>
+      <button id="timerReset">리셋</button>
+    </div>
+    <p class="hint">타이머를 끝까지 돌리면 오늘 공부 시간에 자동으로 쌓여요.</p>
+  </section>
+
+  <section class="card">
+    <h2>📊 이번 주 공부 시간</h2>
+    <div id="weekChart"></div>
+    <p id="weekTotal" class="week-total"></p>
+  </section>
+</main>
+
+<footer>데이터는 브라우저에 저장돼요 (localStorage)</footer>
+<script src="app.js"></script>
+</body>
+</html>

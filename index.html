@@ -19,6 +19,48 @@
 </header>
 
 <main>
+  <section class="card" id="authCard">
+    <h2>👤 계정</h2>
+    <p class="hint" id="authStatus"></p>
+    <form id="authForm">
+      <div class="row">
+        <input type="text" id="authName" placeholder="이름 (회원가입할 때만)">
+        <input type="email" id="authEmail" placeholder="이메일" autocomplete="email">
+        <input type="password" id="authPassword" placeholder="비밀번호" autocomplete="current-password">
+      </div>
+      <div class="row">
+        <button type="submit" id="loginBtn">로그인</button>
+        <button type="button" id="signupBtn" class="small-btn">회원가입</button>
+        <button type="button" id="logoutBtn" class="small-btn" hidden>로그아웃</button>
+        <button type="button" id="uploadLocalBtn" class="small-btn" hidden>내 로컬 기록을 계정으로 올리기</button>
+        <button type="button" id="deleteAccountBtn" class="small-btn danger" hidden>계정 삭제</button>
+      </div>
+    </form>
+    <p class="hint">
+      로그인하면 일정·할 일이 계정에 저장돼서 다른 기기에서도 이어서 볼 수 있어요.
+      가입하면 관리자가 내 일정·할 일을 조회할 수 있다는 점에 동의하는 것으로 봅니다.
+    </p>
+  </section>
+
+  <section class="card" id="adminCard" hidden>
+    <h2>🛡️ 관리자 <span class="sub">다른 사람 일정·할 일 조회 전용</span></h2>
+    <div class="row">
+      <select id="adminUserFilter" aria-label="사용자 선택"></select>
+      <select id="adminTypeFilter" aria-label="종류 선택">
+        <option value="all">일정+할 일</option>
+        <option value="schedule">일정만</option>
+        <option value="todo">할 일만</option>
+      </select>
+      <button type="button" id="adminRefresh" class="small-btn">새로고침</button>
+    </div>
+    <ul id="adminList" class="item-list"></ul>
+    <p id="adminEmpty" class="empty">표시할 항목이 없어요.</p>
+    <p class="hint">
+      남의 항목은 고치거나 지울 수 없어요. "내 캘린더/리마인더에 저장"을 누르면
+      내 계정으로 복사되고, 내 캘린더·리마인더 연동 설정대로 등록돼요.
+    </p>
+  </section>
+
   <section class="card">
     <h2>➕ 계획 추가</h2>
     <form id="itemForm">
@@ -137,6 +179,8 @@
 </main>
 
 <footer>데이터는 기기 안에 저장돼요 · <a href="privacy.html">개인정보처리방침</a></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script>
 <script src="planner-core.js"></script>
 <script src="app.js"></script>
 </body>

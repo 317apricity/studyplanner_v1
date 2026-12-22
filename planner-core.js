@@ -67,6 +67,9 @@
       originalDate: raw.originalDate || raw.date || dateKey(new Date()),
       carryCount: Number(raw.carryCount) || 0,
       completedAt: raw.completedAt || null,
+      ownerId: raw.ownerId || null, // 로그인 계정 id (로컬 모드에서는 null)
+      ownerName: raw.ownerName || "", // 관리자 화면 표시용
+      sourceOwnerId: raw.sourceOwnerId || null, // 관리자가 복사한 원본 주인
       external: raw.external || {
         calendarEventId: null,
         syncStatus: "local", // local | synced | error | shared
@@ -107,9 +110,13 @@
    * - 완료된 할 일과 일정은 건드리지 않는다(누적 기록으로 남는다).
    * - 반환: 이월된 항목 배열
    */
-  function carryOver(db, today = dateKey(new Date())) {
+  function carryOver(db, today = dateKey(new Date()), ownerId = undefined) {
     const moved = [];
     for (const item of db.items) {
+      // ownerId를 주면 그 사람 항목만 이월한다(관리자가 남의 할 일을 건드리지 않게).
+      // 주인 없는 로컬 항목은 내 것으로 보고 함께 이월한다.
+      if (ownerId !== undefined && item.ownerId && item.ownerId !== ownerId) continue;
+      if (ownerId === null && item.ownerId) continue;
       if (item.type === "todo" && !item.done && item.date < today) {
         const from = item.date;
         item.date = today;

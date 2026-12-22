@@ -8,7 +8,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const www = join(root, "www");
 rmSync(www, { recursive: true, force: true });
 mkdirSync(www, { recursive: true });
-for (const file of ["index.html", "style.css", "app.js", "planner-core.js", "privacy.html"]) {
+for (const file of ["index.html", "style.css", "app.js", "planner-core.js", "privacy.html", "supabase-config.js"]) {
   cpSync(join(root, file), join(www, file));
 }
 console.log("www/ 준비 완료");

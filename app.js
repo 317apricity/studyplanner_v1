@@ -25,6 +25,187 @@ let viewDate = new Date();
 let categoryFilter = "전체";
 let deviceCalendars = []; // 네이티브에서 불러온 캘린더 목록
 
+// ---------- 계정 (Supabase) ----------
+const supabaseConfig = window.PLANNER_SUPABASE || {};
+const supabaseClient =
+  supabaseConfig.url && supabaseConfig.anonKey && window.supabase
+    ? window.supabase.createClient(supabaseConfig.url, supabaseConfig.anonKey)
+    : null;
+let currentUser = null; // { id, email }
+let currentProfile = null; // { id, email, display_name, role }
+let allProfiles = []; // 관리자만 전체 조회 가능
+const isAdmin = () => currentProfile?.role === "admin";
+const isMine = (item) => !item.ownerId || item.ownerId === currentUser?.id;
+
+function itemToRow(item) {
+  return {
+    id: item.id,
+    owner_id: currentUser.id,
+    type: item.type,
+    title: item.title,
+    memo: item.memo,
+    category: item.category,
+    date: item.date,
+    start_time: item.startTime,
+    end_time: item.endTime,
+    due_time: item.dueTime,
+    minutes: item.minutes,
+    done: item.done,
+    original_date: item.originalDate,
+    carry_count: item.carryCount,
+    completed_at: item.completedAt,
+    external: item.external,
+    source_owner_id: item.sourceOwnerId,
+    updated_at: new Date().toISOString(),
+  };
+}
+function rowToItem(row) {
+  const profile = allProfiles.find((p) => p.id === row.owner_id);
+  return Core.normalizeItem({
+    id: row.id,
+    type: row.type,
+    title: row.title,
+    memo: row.memo,
+    category: row.category,
+    date: row.date,
+    startTime: row.start_time,
+    endTime: row.end_time,
+    dueTime: row.due_time,
+    minutes: row.minutes,
+    done: row.done,
+    originalDate: row.original_date,
+    carryCount: row.carry_count,
+    completedAt: row.completed_at,
+    external: row.external,
+    ownerId: row.owner_id,
+    ownerName: profile?.display_name || profile?.email || "",
+    sourceOwnerId: row.source_owner_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  });
+}
+async function cloudUpsert(item) {
+  if (!supabaseClient || !currentUser || !isMine(item)) return;
+  item.ownerId = currentUser.id;
+  const { error } = await supabaseClient
+    .from("planner_items")
+    .upsert(itemToRow(item), { onConflict: "id" });
+  if (error) console.warn("클라우드 저장 실패", error.message);
+}
+async function cloudDelete(item) {
+  if (!supabaseClient || !currentUser || !isMine(item)) return;
+  await supabaseClient.from("planner_items").delete().eq("id", item.id);
+}
+async function loadCloudData() {
+  if (!supabaseClient || !currentUser) return;
+  const { data: profiles } = await supabaseClient.from("profiles").select("*");
+  allProfiles = profiles || [];
+  currentProfile = allProfiles.find((p) => p.id === currentUser.id) || null;
+  const { data: rows, error } = await supabaseClient
+    .from("planner_items")
+    .select("*")
+    .order("date", { ascending: true });
+  if (error) {
+    alert("계정 데이터를 불러오지 못했어요: " + error.message);
+    return;
+  }
+  const cloudItems = (rows || []).map(rowToItem);
+  const cloudIds = new Set(cloudItems.map((i) => i.id));
+  // 아직 계정에 안 올린 로컬 항목은 남겨둔다.
+  const localOnly = db.items.filter((i) => !i.ownerId && !cloudIds.has(i.id));
+  db.items = [...localOnly, ...cloudItems];
+  for (const item of cloudItems) {
+    if (!db.categories.some((c) => c.name === item.category)) {
+      db.categories.push({ name: item.category, color: "#9aa4b2" });
+    }
+  }
+  saveDb();
+}
+function renderAuth() {
+  const status = $("authStatus");
+  if (!supabaseClient) {
+    status.textContent =
+      "로그인 서버가 아직 연결되지 않았어요. supabase-config.js에 프로젝트 정보를 넣으면 켜져요. 지금은 이 기기에만 저장되는 로컬 모드예요.";
+  } else if (currentUser) {
+    status.textContent =
+      `${currentProfile?.display_name || currentUser.email}님으로 로그인 중` +
+      (isAdmin() ? " · 관리자 계정 (다른 사람 일정·할 일 조회 가능)" : "");
+  } else {
+    status.textContent = "로그인하면 내 일정·할 일이 계정에 저장돼요.";
+  }
+  $("authForm").querySelectorAll("input").forEach((el) => {
+    el.disabled = Boolean(currentUser) || !supabaseClient;
+  });
+  $("loginBtn").hidden = Boolean(currentUser);
+  $("signupBtn").hidden = Boolean(currentUser);
+  $("logoutBtn").hidden = !currentUser;
+  $("uploadLocalBtn").hidden = !currentUser;
+  $("deleteAccountBtn").hidden = !currentUser;
+  $("adminCard").hidden = !isAdmin();
+  if (isAdmin()) renderAdmin();
+}
+async function refreshSession() {
+  if (!supabaseClient) { renderAuth(); return; }
+  const { data } = await supabaseClient.auth.getSession();
+  currentUser = data.session?.user || null;
+  if (currentUser) {
+    await loadCloudData();
+    await applyCarryOver();
+    for (const item of db.items.filter((i) => i.ownerId === currentUser.id)) {
+      await cloudUpsert(item); // 이월된 날짜 반영
+    }
+  } else {
+    currentProfile = null;
+    allProfiles = [];
+    db.items = db.items.filter((i) => !i.ownerId);
+    saveDb();
+  }
+  renderAuth();
+  renderAll();
+  renderDbStats();
+}
+$("authForm").onsubmit = async (e) => {
+  e.preventDefault();
+  if (!supabaseClient) return alert("로그인 서버가 아직 연결되지 않았어요.");
+  const { error } = await supabaseClient.auth.signInWithPassword({
+    email: $("authEmail").value.trim(),
+    password: $("authPassword").value,
+  });
+  if (error) return alert("로그인 실패: " + error.message);
+  await refreshSession();
+};
+$("signupBtn").onclick = async () => {
+  if (!supabaseClient) return alert("로그인 서버가 아직 연결되지 않았어요.");
+  const { error } = await supabaseClient.auth.signUp({
+    email: $("authEmail").value.trim(),
+    password: $("authPassword").value,
+    options: { data: { display_name: $("authName").value.trim() } },
+  });
+  if (error) return alert("회원가입 실패: " + error.message);
+  alert("가입했어요. 이메일 확인이 필요하면 메일함을 확인한 뒤 로그인해주세요.");
+  await refreshSession();
+};
+$("logoutBtn").onclick = async () => {
+  await supabaseClient.auth.signOut();
+  await refreshSession();
+};
+$("uploadLocalBtn").onclick = async () => {
+  const local = db.items.filter((i) => !i.ownerId);
+  for (const item of local) await cloudUpsert(item);
+  saveDb();
+  renderAll();
+  renderDbStats();
+  alert(`로컬 기록 ${local.length}개를 계정에 올렸어요.`);
+};
+$("deleteAccountBtn").onclick = async () => {
+  if (!confirm("계정과 계정에 저장된 일정·할 일이 모두 삭제돼요. 계속할까요?")) return;
+  const { error } = await supabaseClient.rpc("delete_my_account");
+  if (error) return alert("계정 삭제 실패: " + error.message);
+  await supabaseClient.auth.signOut();
+  await refreshSession();
+  alert("계정을 삭제했어요.");
+};
+
 // ---------- 네이티브 연동 (Capacitor Android) ----------
 function nativePlugin() {
   return window.Capacitor?.Plugins?.PlannerCalendar || null;
@@ -58,6 +239,7 @@ async function syncItem(item) {
     item.external.error = String(e?.message || e);
   }
   saveDb();
+  await cloudUpsert(item);
   renderLists();
 }
 
@@ -82,12 +264,13 @@ async function shareToReminder(item) {
   }
   item.external.syncStatus = "shared";
   saveDb();
+  await cloudUpsert(item);
   renderLists();
 }
 
 // ---------- 자동 이월 ----------
 async function applyCarryOver() {
-  const moved = Core.carryOver(db);
+  const moved = Core.carryOver(db, Core.dateKey(new Date()), currentUser?.id ?? null);
   if (!moved.length) return;
   saveDb();
   const msg = $("carryMsg");
@@ -95,6 +278,99 @@ async function applyCarryOver() {
   msg.textContent = `미완료 할 일 ${moved.length}개를 오늘로 이월했어요.`;
   for (const item of moved) await syncItem(item); // 외부 알림 날짜도 오늘로 맞춤
 }
+
+// ---------- 관리자: 다른 사람 항목 조회·복사 ----------
+async function copyToMine(source) {
+  if (!isAdmin()) return;
+  const ownerLabel = source.ownerName || "다른 사람";
+  const copy = Core.normalizeItem({
+    type: source.type,
+    title: `[${ownerLabel}] ${source.title}`,
+    memo: source.memo,
+    category: source.category,
+    date: source.date,
+    startTime: source.startTime,
+    endTime: source.endTime,
+    dueTime: source.dueTime,
+    minutes: source.minutes,
+    done: false,
+    ownerId: currentUser.id,
+    sourceOwnerId: source.ownerId,
+  });
+  db.items.push(copy);
+  saveDb();
+  await cloudUpsert(copy);
+  await syncItem(copy); // 내 캘린더/리마인더 연동 설정대로 등록
+  if (copy.type === "todo" && db.settings.todoSyncMode === "share") {
+    await shareToReminder(copy);
+  }
+  renderLists();
+  renderDbStats();
+  alert(
+    nativePlugin()
+      ? "내 계정으로 복사했고, 내 캘린더/리마인더 연동 설정대로 등록했어요."
+      : "내 계정으로 복사했어요. 웹에서는 외부 캘린더 자동 등록이 안 되니, Android 앱에서 열면 등록돼요."
+  );
+}
+function renderAdmin() {
+  const userFilter = $("adminUserFilter");
+  const selected = userFilter.value || "all";
+  userFilter.innerHTML =
+    `<option value="all">모든 사용자</option>` +
+    allProfiles
+      .filter((p) => p.id !== currentUser.id)
+      .map((p) => `<option value="${p.id}">${p.display_name || p.email}</option>`)
+      .join("");
+  userFilter.value = [...userFilter.options].some((o) => o.value === selected)
+    ? selected
+    : "all";
+
+  const type = $("adminTypeFilter").value;
+  const others = db.items
+    .filter((i) => i.ownerId && i.ownerId !== currentUser.id)
+    .filter((i) => userFilter.value === "all" || i.ownerId === userFilter.value)
+    .filter((i) => type === "all" || i.type === type)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+
+  const ul = $("adminList");
+  ul.innerHTML = "";
+  for (const item of others) {
+    const li = document.createElement("li");
+    if (item.done) li.className = "done";
+    const badge = document.createElement("span");
+    badge.className = "cat-badge";
+    badge.style.color = categoryColor(item.category);
+    badge.textContent = item.category;
+    const main = document.createElement("div");
+    main.className = "item-main";
+    const title = document.createElement("div");
+    title.className = "task-text";
+    title.textContent = `${item.type === "schedule" ? "📅" : "✅"} ${item.title}`;
+    const meta = document.createElement("div");
+    meta.className = "item-meta";
+    meta.textContent = [
+      item.ownerName || item.ownerId,
+      item.date,
+      item.startTime || item.dueTime,
+      item.done ? "완료" : "",
+    ].filter(Boolean).join(" · ");
+    main.append(title, meta);
+    const copyBtn = document.createElement("button");
+    copyBtn.className = "small-btn";
+    copyBtn.textContent = "내 캘린더/리마인더에 저장";
+    copyBtn.onclick = () => copyToMine(item);
+    li.append(badge, main, copyBtn);
+    ul.appendChild(li);
+  }
+  $("adminEmpty").style.display = others.length ? "none" : "block";
+}
+$("adminUserFilter").onchange = renderAdmin;
+$("adminTypeFilter").onchange = renderAdmin;
+$("adminRefresh").onclick = async () => {
+  await loadCloudData();
+  renderAdmin();
+  renderLists();
+};
 
 // ---------- 날짜 ----------
 function renderDate() {
@@ -175,6 +451,7 @@ function itemRow(item) {
       if (item.done) await unsyncItem(item); // 끝난 할 일 알림은 외부에서도 제거
       else await syncItem(item);
       saveDb();
+      await cloudUpsert(item);
       renderLists();
       renderDbStats();
     };
@@ -225,6 +502,7 @@ function itemRow(item) {
   del.textContent = "✕";
   del.onclick = async () => {
     await unsyncItem(item);
+    await cloudDelete(item);
     db.items = db.items.filter((i) => i.id !== item.id);
     saveDb();
     renderLists();
@@ -236,8 +514,9 @@ function itemRow(item) {
 
 function renderLists() {
   const date = Core.dateKey(viewDate);
-  const schedules = Core.itemsForDate(db, date, { type: "schedule", category: categoryFilter });
-  const todos = Core.itemsForDate(db, date, { type: "todo", category: categoryFilter });
+  const mine = { ...db, items: db.items.filter(isMine) };
+  const schedules = Core.itemsForDate(mine, date, { type: "schedule", category: categoryFilter });
+  const todos = Core.itemsForDate(mine, date, { type: "todo", category: categoryFilter });
 
   const sUl = $("scheduleList");
   sUl.innerHTML = "";
@@ -279,6 +558,7 @@ $("itemForm").onsubmit = async (e) => {
     endTime: type === "schedule" ? $("itemEnd").value : "",
     dueTime: type === "todo" ? $("itemStart").value : "",
     minutes: Number($("itemMinutes").value) || null,
+    ownerId: currentUser?.id || null,
   });
   db.items.push(item);
   saveDb();
@@ -287,6 +567,7 @@ $("itemForm").onsubmit = async (e) => {
   $("itemMinutes").value = "";
   renderAll();
   renderDbStats();
+  await cloudUpsert(item);
   await syncItem(item);
   if (item.type === "todo" && db.settings.todoSyncMode === "share" && db.settings.autoSync) {
     await shareToReminder(item);
@@ -355,8 +636,8 @@ $("loadCalendars").onclick = async () => {
 
 // ---------- DB 내보내기/가져오기 ----------
 function renderDbStats() {
-  const todos = db.items.filter((i) => i.type === "todo");
-  const schedules = db.items.filter((i) => i.type === "schedule");
+  const todos = db.items.filter((i) => i.type === "todo" && isMine(i));
+  const schedules = db.items.filter((i) => i.type === "schedule" && isMine(i));
   $("dbStats").textContent =
     `누적 기록: 일정 ${schedules.length}개 · 할 일 ${todos.length}개 (완료 ${todos.filter((t) => t.done).length}개) · 이월/완료 이력 ${db.history.length}건`;
 }
@@ -490,6 +771,7 @@ function renderAll() {
   await applyCarryOver(); // 앱을 열 때마다 미완료 할 일 이월
   saveDb();
   renderAll();
+  await refreshSession(); // 로그인 상태면 계정 데이터 불러오기
   renderSyncSettings();
   renderDday();
   renderTimer();

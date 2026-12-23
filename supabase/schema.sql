@@ -80,6 +80,10 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
+-- 로그인한 사용자(authenticated)가 테이블에 접근할 수 있게 권한 부여 (RLS가 행 단위로 제한)
+grant select, insert, update, delete on public.profiles to authenticated;
+grant select, insert, update, delete on public.planner_items to authenticated;
+
 alter table public.profiles enable row level security;
 alter table public.planner_items enable row level security;
 

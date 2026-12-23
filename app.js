@@ -268,6 +268,62 @@ async function shareToReminder(item) {
   renderLists();
 }
 
+// ---------- 웹 연동: .ics 파일로 삼성 캘린더에 등록 ----------
+// 웹 브라우저는 삼성 캘린더/리마인더에 직접 쓸 수 없어서, 일정은 .ics 파일로
+// 내려받아 열면 삼성 캘린더가 가져가게 하고, 할 일은 공유 시트로 리마인더에 보낸다.
+function icsEscape(text) {
+  return String(text || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;")
+    .replace(/,/g, "\\,").replace(/\n/g, "\\n");
+}
+function icsDate(ms) {
+  return new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+}
+function buildIcs(items) {
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//StudyPlanner//KR", "CALSCALE:GREGORIAN"];
+  for (const item of items) {
+    const { begin, end, alarmMinutes } = Core.eventTimes(item);
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${item.id}@studyplanner`,
+      `DTSTAMP:${icsDate(Date.now())}`,
+      `DTSTART:${icsDate(begin)}`,
+      `DTEND:${icsDate(end)}`,
+      `SUMMARY:${icsEscape(item.type === "todo" ? `[할 일·${item.category}] ${item.title}` : item.title)}`,
+      `DESCRIPTION:${icsEscape(item.memo || `스터디 플래너 · 카테고리: ${item.category}`)}`,
+      `CATEGORIES:${icsEscape(item.category)}`,
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      `DESCRIPTION:${icsEscape(item.title)}`,
+      `TRIGGER:-PT${alarmMinutes}M`,
+      "END:VALARM",
+      "END:VEVENT"
+    );
+  }
+  lines.push("END:VCALENDAR");
+  return lines.join("\r\n");
+}
+function downloadIcs(items, filename) {
+  const blob = new Blob([buildIcs(items)], { type: "text/calendar;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function webRegister(item) {
+  // 웹에서 추가 직후 자동 등록: 일정/캘린더 방식 할 일은 .ics, 공유 방식 할 일은 리마인더 공유
+  if (nativePlugin() || !db.settings.autoSync) return;
+  if (item.type === "todo" && db.settings.todoSyncMode === "share") {
+    await shareToReminder(item);
+  } else if (item.type === "schedule" || db.settings.todoSyncMode === "calendar") {
+    downloadIcs([item], `${item.title}.ics`);
+    item.external.syncStatus = "shared";
+    saveDb();
+    await cloudUpsert(item);
+    renderLists();
+  }
+}
+
 // ---------- 자동 이월 ----------
 async function applyCarryOver() {
   const moved = Core.carryOver(db, Core.dateKey(new Date()), currentUser?.id ?? null);
@@ -301,15 +357,16 @@ async function copyToMine(source) {
   saveDb();
   await cloudUpsert(copy);
   await syncItem(copy); // 내 캘린더/리마인더 연동 설정대로 등록
-  if (copy.type === "todo" && db.settings.todoSyncMode === "share") {
+  if (nativePlugin() && copy.type === "todo" && db.settings.todoSyncMode === "share") {
     await shareToReminder(copy);
   }
+  await webRegister(copy);
   renderLists();
   renderDbStats();
   alert(
     nativePlugin()
       ? "내 계정으로 복사했고, 내 캘린더/리마인더 연동 설정대로 등록했어요."
-      : "내 계정으로 복사했어요. 웹에서는 외부 캘린더 자동 등록이 안 되니, Android 앱에서 열면 등록돼요."
+      : "내 계정으로 복사했어요. 일정은 내려받은 .ics 파일을 열면 삼성 캘린더에 등록되고, 할 일은 공유 화면에서 삼성 리마인더를 고르면 돼요."
   );
 }
 function renderAdmin() {
@@ -494,12 +551,20 @@ function itemRow(item) {
 
   li.append(badge, main, sync);
 
-  if (item.type === "todo" && db.settings.todoSyncMode === "share" && !item.done) {
+  if (item.type === "todo" && !item.done && (db.settings.todoSyncMode === "share" || !nativePlugin())) {
     const share = document.createElement("button");
     share.className = "small-btn";
     share.textContent = "리마인더로 보내기";
     share.onclick = () => shareToReminder(item);
     li.appendChild(share);
+  }
+  if (!nativePlugin() && (item.type === "schedule" || (item.type === "todo" && !item.done))) {
+    const icsBtn = document.createElement("button");
+    icsBtn.className = "small-btn";
+    icsBtn.textContent = "캘린더에 추가";
+    icsBtn.title = ".ics 파일을 내려받아 열면 삼성 캘린더에 등록돼요";
+    icsBtn.onclick = () => downloadIcs([item], `${item.title}.ics`);
+    li.appendChild(icsBtn);
   }
 
   const del = document.createElement("button");
@@ -543,11 +608,16 @@ function renderLists() {
 function renderTypeHint() {
   const isSchedule = $("itemType").value === "schedule";
   $("itemEnd").disabled = !isSchedule;
+  const web = !nativePlugin();
   $("typeHint").textContent = isSchedule
-    ? "일정은 카테고리에 연결된 캘린더에 시작 10분 전 알림과 함께 등록돼요. (삼성 캘린더에서 확인)"
+    ? web
+      ? "일정을 추가하면 .ics 파일이 내려받아져요. 파일을 열면 삼성 캘린더에 시작 10분 전 알림과 함께 등록돼요."
+      : "일정은 카테고리에 연결된 캘린더에 시작 10분 전 알림과 함께 등록돼요. (삼성 캘린더에서 확인)"
     : db.settings.todoSyncMode === "share"
-      ? "할 일은 저장 후 '리마인더로 보내기'를 누르면 삼성 리마인더로 공유돼요."
-      : "할 일은 카테고리 캘린더에 알림 일정으로 자동 등록돼요. 미완료면 다음 날로 이월돼요.";
+      ? "할 일은 저장 후 공유 화면에서 삼성 리마인더를 고르면 등록돼요."
+      : web
+        ? "할 일을 추가하면 알림 있는 .ics 파일이 내려받아져요. 파일을 열면 삼성 캘린더에 등록되고, '리마인더로 보내기'로 삼성 리마인더에도 보낼 수 있어요. 미완료면 다음 날로 이월돼요."
+        : "할 일은 카테고리 캘린더에 알림 일정으로 자동 등록돼요. 미완료면 다음 날로 이월돼요.";
 }
 $("itemType").onchange = renderTypeHint;
 
@@ -574,9 +644,10 @@ $("itemForm").onsubmit = async (e) => {
   renderDbStats();
   await cloudUpsert(item);
   await syncItem(item);
-  if (item.type === "todo" && db.settings.todoSyncMode === "share" && db.settings.autoSync) {
+  if (nativePlugin() && item.type === "todo" && db.settings.todoSyncMode === "share" && db.settings.autoSync) {
     await shareToReminder(item);
   }
+  await webRegister(item);
 };
 
 // ---------- 연동 설정 ----------
@@ -585,7 +656,7 @@ function renderSyncSettings() {
   $("todoSyncMode").value = db.settings.todoSyncMode;
   $("nativeStatus").textContent = nativePlugin()
     ? "Android 앱으로 실행 중이에요. 캘린더 권한을 허용하면 바로 자동 등록돼요."
-    : "지금은 웹으로 실행 중이라 외부 앱 자동 등록은 안 돼요. Android 앱(플레이스토어용)으로 설치하면 켜져요. 데이터 구조와 이월 로직은 웹에서도 그대로 동작해요.";
+    : "웹에서는 일정 추가 시 .ics 파일이 내려받아져요. 그 파일을 열면 삼성 캘린더에 등록돼요. 할 일은 '리마인더로 보내기'를 눌러 공유 화면에서 삼성 리마인더를 고르면 돼요. 브라우저 보안상 웹페이지가 삼성 앱에 직접 쓰지는 못해서, 파일 열기/공유 선택 한 번은 필요해요.";
   renderTypeHint();
 }
 $("autoSync").onchange = () => { db.settings.autoSync = $("autoSync").checked; saveDb(); };
@@ -627,6 +698,12 @@ function renderCalendarMapping() {
     wrap.appendChild(row);
   }
 }
+$("exportIcs").onclick = () => {
+  const mine = db.items.filter(isMine);
+  if (!mine.length) return alert("내보낼 일정·할 일이 없어요.");
+  downloadIcs(mine, "스터디플래너-전체.ics");
+  alert(`일정·할 일 ${mine.length}개를 .ics 파일로 내려받았어요. 파일을 열면 삼성 캘린더에 한 번에 등록돼요.`);
+};
 $("loadCalendars").onclick = async () => {
   const plugin = nativePlugin();
   if (!plugin) {

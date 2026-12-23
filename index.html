@@ -157,10 +157,11 @@
       </select>
     </label>
     <button id="loadCalendars" type="button">휴대폰 캘린더 목록 불러오기</button>
+    <button id="exportIcs" type="button">전체 일정·할 일 .ics로 내보내기 (삼성 캘린더 등록용)</button>
     <div id="calendarMapping"></div>
     <p class="hint">
       카테고리마다 다른 캘린더를 골라두면, 삼성 캘린더에서도 카테고리별로 나뉘어 보여요.
-      삼성 리마인더는 일반 앱이 직접 넣는 공개 API가 없어서, 자동 등록은 캘린더 알림 방식이 기본이에요.
+      웹에서는 .ics 파일을 열어 삼성 캘린더에 등록하고, 할 일은 공유로 삼성 리마인더에 보내요. 삼성 리마인더는 직접 넣는 공개 API가 없어서 공유 선택 한 번은 필요해요.
     </p>
   </section>
 
@@ -182,6 +183,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js?v=20261223"></script>
 <script src="planner-core.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=20261223b"></script>
 </body>
 </html>

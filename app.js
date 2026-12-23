@@ -167,12 +167,24 @@ async function refreshSession() {
 $("authForm").onsubmit = async (e) => {
   e.preventDefault();
   if (!supabaseClient) return alert("로그인 서버가 아직 연결되지 않았어요.");
-  const { error } = await supabaseClient.auth.signInWithPassword({
-    email: $("authEmail").value.trim(),
-    password: $("authPassword").value,
-  });
-  if (error) return alert("로그인 실패: " + error.message);
-  await refreshSession();
+  const btn = $("loginBtn");
+  btn.disabled = true;
+  btn.textContent = "로그인 중…";
+  try {
+    const { error } = await supabaseClient.auth.signInWithPassword({
+      email: $("authEmail").value.trim(),
+      password: $("authPassword").value,
+    });
+    if (error) return alert("로그인 실패: " + error.message);
+    await refreshSession();
+    if (currentUser) alert(`${currentUser.email}로 로그인했어요.`);
+    else alert("로그인은 됐는데 세션을 불러오지 못했어요. 새로고침해 주세요.");
+  } catch (err) {
+    alert("로그인 중 오류: " + (err?.message || err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "로그인";
+  }
 };
 $("signupBtn").onclick = async () => {
   if (!supabaseClient) return alert("로그인 서버가 아직 연결되지 않았어요.");

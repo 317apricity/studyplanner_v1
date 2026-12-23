@@ -84,21 +84,40 @@ function rowToItem(row) {
     updatedAt: row.updated_at,
   });
 }
-async function cloudUpsert(item) {
-  if (!supabaseClient || !currentUser || !isMine(item)) return;
+async function cloudUpsert(item, { notify = true } = {}) {
+  if (!supabaseClient || !currentUser || !isMine(item)) return false;
   item.ownerId = currentUser.id;
   const { error } = await supabaseClient
     .from("planner_items")
     .upsert(itemToRow(item), { onConflict: "id" });
-  if (error) console.warn("클라우드 저장 실패", error.message);
+  if (error) {
+    console.warn("클라우드 저장 실패", error.message);
+    if (notify) alert("계정에 저장하지 못했어요: " + error.message);
+    return false;
+  }
+  return true;
 }
 async function cloudDelete(item) {
-  if (!supabaseClient || !currentUser || !isMine(item)) return;
-  await supabaseClient.from("planner_items").delete().eq("id", item.id);
+  if (!supabaseClient || !currentUser || !isMine(item)) return false;
+  const { error } = await supabaseClient
+    .from("planner_items")
+    .delete()
+    .eq("id", item.id);
+  if (error) {
+    alert("계정에서 삭제하지 못했어요: " + error.message);
+    return false;
+  }
+  return true;
 }
 async function loadCloudData() {
   if (!supabaseClient || !currentUser) return;
-  const { data: profiles } = await supabaseClient.from("profiles").select("*");
+  const { data: profiles, error: profileError } = await supabaseClient
+    .from("profiles")
+    .select("*");
+  if (profileError) {
+    alert("계정 정보를 불러오지 못했어요: " + profileError.message);
+    return;
+  }
   allProfiles = profiles || [];
   currentProfile = allProfiles.find((p) => p.id === currentUser.id) || null;
   const { data: rows, error } = await supabaseClient
@@ -151,9 +170,11 @@ async function refreshSession() {
   if (currentUser) {
     await loadCloudData();
     await applyCarryOver();
+    let failed = 0;
     for (const item of db.items.filter((i) => i.ownerId === currentUser.id)) {
-      await cloudUpsert(item); // 이월된 날짜 반영
+      if (!(await cloudUpsert(item, { notify: false }))) failed += 1; // 이월된 날짜 반영
     }
+    if (failed) alert(`계정에 저장하지 못한 항목이 ${failed}개 있어요.`);
   } else {
     currentProfile = null;
     allProfiles = [];
@@ -203,11 +224,18 @@ $("logoutBtn").onclick = async () => {
 };
 $("uploadLocalBtn").onclick = async () => {
   const local = db.items.filter((i) => !i.ownerId);
-  for (const item of local) await cloudUpsert(item);
+  let uploaded = 0;
+  for (const item of local) {
+    if (await cloudUpsert(item, { notify: false })) uploaded += 1;
+  }
   saveDb();
   renderAll();
   renderDbStats();
-  alert(`로컬 기록 ${local.length}개를 계정에 올렸어요.`);
+  alert(
+    uploaded === local.length
+      ? `로컬 기록 ${uploaded}개를 계정에 올렸어요.`
+      : `로컬 기록 ${local.length}개 중 ${uploaded}개만 계정에 올렸어요. 나머지는 실패했어요.`
+  );
 };
 $("deleteAccountBtn").onclick = async () => {
   if (!confirm("계정과 계정에 저장된 일정·할 일이 모두 삭제돼요. 계속할까요?")) return;
@@ -367,7 +395,7 @@ async function copyToMine(source) {
   });
   db.items.push(copy);
   saveDb();
-  await cloudUpsert(copy);
+  const savedToAccount = await cloudUpsert(copy, { notify: false });
   await syncItem(copy); // 내 캘린더/리마인더 연동 설정대로 등록
   if (nativePlugin() && copy.type === "todo" && db.settings.todoSyncMode === "share") {
     await shareToReminder(copy);
@@ -375,11 +403,15 @@ async function copyToMine(source) {
   await webRegister(copy);
   renderLists();
   renderDbStats();
-  alert(
-    nativePlugin()
-      ? "내 계정으로 복사했고, 내 캘린더/리마인더 연동 설정대로 등록했어요."
-      : "내 계정으로 복사했어요. 일정은 내려받은 .ics 파일을 열면 삼성 캘린더에 등록되고, 할 일은 공유 화면에서 삼성 리마인더를 고르면 돼요."
-  );
+  if (!savedToAccount) {
+    alert("이 기기에는 복사했지만 계정에 저장하지 못했어요. 로그인 상태를 확인해 주세요.");
+  } else {
+    alert(
+      nativePlugin()
+        ? "내 계정으로 복사했고, 내 캘린더/리마인더 연동 설정대로 등록했어요."
+        : "내 계정으로 복사했어요. 일정은 내려받은 .ics 파일을 열면 삼성 캘린더에 등록되고, 할 일은 공유 화면에서 삼성 리마인더를 고르면 돼요."
+    );
+  }
 }
 function renderAdmin() {
   const userFilter = $("adminUserFilter");

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">스터디 플래너</string>
+    <string name="title_activity_main">스터디 플래너</string>
+    <string name="package_name">kr.apricity.studyplanner</string>
+    <string name="custom_url_scheme">kr.apricity.studyplanner</string>
+</resources>
